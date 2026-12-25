@@ -14,13 +14,29 @@ object Ui {
     val text = Color.rgb(232, 233, 235)
     val soft = Color.rgb(154, 158, 166)
     val red = Color.rgb(217, 45, 58)
+    val line = Color.rgb(44, 47, 55)
 
     fun dp(context: Context, v: Int) = (v * context.resources.displayMetrics.density).toInt()
 
-    fun round(context: Context, color: Int, radius: Int = 16) = GradientDrawable().apply {
+    fun round(context: Context, color: Int, radius: Int = 16, stroke: Int? = null) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(context, radius).toFloat()
+        if (stroke != null) setStroke(dp(context, 1), stroke)
     }
+
+    /** Ícone em cima e legenda embaixo, com área de toque confortável. */
+    fun iconButton(context: Context, kind: Icon.Kind, value: String, color: Int = button, tint: Int = text, action: () -> Unit) =
+        label(context, value, 12f, tint).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(context, 56)
+            setPadding(dp(context, 4), dp(context, 9), dp(context, 4), dp(context, 8))
+            compoundDrawablePadding = dp(context, 4)
+            setCompoundDrawablesWithIntrinsicBounds(null, Icon(kind, tint, dp(context, 20)), null, null)
+            background = round(context, color, 14)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
 
     fun label(context: Context, value: String, size: Float = 14f, color: Int = text) = TextView(context).apply {
         this.text = value
@@ -42,8 +58,8 @@ object Ui {
     fun column(context: Context, color: Int? = null) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         if (color != null) {
-            background = round(context, color)
-            setPadding(dp(context, 14), dp(context, 14), dp(context, 14), dp(context, 14))
+            background = round(context, color, 20, line)
+            setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 16))
         }
     }
 

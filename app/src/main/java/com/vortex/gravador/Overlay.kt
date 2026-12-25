@@ -36,17 +36,30 @@ class Overlay(
         if (action != null) setOnClickListener { action() }
     }
 
-    private val main = item("●", Color.argb(215, 8, 9, 10), null)
+    private fun control(kind: Icon.Kind, color: Int, name: String, action: () -> Unit) =
+        android.widget.ImageView(context).apply {
+            setImageDrawable(Icon(kind, Color.WHITE))
+            setPadding(dp(11), dp(11), dp(11), dp(11))
+            background = Ui.round(context, color, 40)
+            contentDescription = name
+            setOnClickListener { action() }
+        }
+
+    private val main = item("●", Color.argb(225, 8, 9, 10), null).apply {
+        background = Ui.round(context, Color.argb(225, 8, 9, 10), 40, Ui.line)
+    }
+    private val pause = control(Icon.Kind.PAUSE, Ui.button, "Pausar") { onPause() }
+    private var showsPlay = false
     private val controls = mutableListOf<View>().apply {
-        if (!clips) add(item("Pausar", Color.rgb(42, 45, 52)) { onPause() })
-        add(item(if (clips) "Encerrar clipes" else "Finalizar", Ui.red) { onStop() })
-        add(item("–", Color.rgb(42, 45, 52)) { setOpen(false) })
+        if (!clips) add(pause)
+        add(control(Icon.Kind.STOP, Ui.red, "Finalizar") { onStop() })
+        add(control(Icon.Kind.CLOSE, Ui.button, "Recolher") { setOpen(false) })
     }
     private val bar = android.widget.LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
         val small = bubble || clips
         addView(main, android.widget.LinearLayout.LayoutParams(if (small) dp(52) else -2, if (small) dp(52) else dp(36)))
-        for (c in controls) addView(c, android.widget.LinearLayout.LayoutParams(-2, dp(44)).apply { marginStart = dp(6) })
+        for (c in controls) addView(c, android.widget.LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
     }
     private val params = WindowManager.LayoutParams(
         -2, -2,
@@ -106,7 +119,11 @@ class Overlay(
     }
 
     fun update(ms: Long, paused: Boolean, silent: Boolean, clipSeconds: Int) {
-        (controls.first() as TextView).let { if (!clips) it.text = if (paused) "Continuar" else "Pausar" }
+        if (showsPlay != paused) {
+            showsPlay = paused
+            pause.setImageDrawable(Icon(if (paused) Icon.Kind.PLAY else Icon.Kind.PAUSE, Color.WHITE))
+            pause.contentDescription = if (paused) "Continuar" else "Pausar"
+        }
         if (System.currentTimeMillis() < flashUntil) return
         val warn = if (silent) " sem som" else ""
         main.text = when {

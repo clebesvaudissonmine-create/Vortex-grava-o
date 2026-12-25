@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
@@ -64,176 +66,299 @@ class MainActivity : Activity() {
     private fun LinearLayout.cell(view: View, first: Boolean) =
         addView(view, LinearLayout.LayoutParams(0, -2, 1f).apply { if (!first) marginStart = d(8) })
 
+    private var scroll: ScrollView? = null
+    private var shown = ""
+
     private fun render() {
         live = null
         wasRunning = RecorderService.current != null
-        val box = Ui.column(this).apply { setPadding(d(20), d(20), d(20), d(20)) }
-        when {
-            screen == "settings" -> settings(box)
-            screen == "history" -> history(box)
-            wasRunning -> recording(box)
+        val key = if (screen == "home" && wasRunning) "rec" else screen
+        val keep = if (key == shown) scroll?.scrollY ?: 0 else 0
+        val box = Ui.column(this).apply { setPadding(d(20), d(16), d(20), d(24)) }
+        when (key) {
+            "settings" -> settings(box)
+            "history" -> history(box)
+            "rec" -> recording(box)
             else -> home(box)
         }
-        setContentView(ScrollView(this).apply {
+        val view = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            addView(box)
+        }
+        val root = Ui.column(this).apply {
             setBackgroundColor(Ui.bg)
             fitsSystemWindows = true
-            isFillViewport = true
-            addView(box)
-        })
+            addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(navigation())
+        }
+        setContentView(root)
+        scroll = view
+        view.post { view.scrollTo(0, keep) }
+        if (key != shown && animations()) {
+            box.alpha = 0f
+            box.animate().alpha(1f).setDuration(160).start()
+        }
+        shown = key
     }
 
-    private fun header(box: LinearLayout, title: String) {
+    private fun animations() = prefs.getInt("anim", 0) == 0 && android.animation.ValueAnimator.areAnimatorsEnabled()
+
+    private fun navigation(): View {
+        val row = Ui.row(this).apply {
+            setBackgroundColor(Ui.card)
+            setPadding(d(12), d(6), d(12), d(6))
+        }
+        val items = listOf(
+            Triple("home", "Gravar", Icon.Kind.RECORD),
+            Triple("history", "Histórico", Icon.Kind.HISTORY),
+            Triple("settings", "Ajustes", Icon.Kind.SLIDERS)
+        )
+        for ((to, name, kind) in items) {
+            val on = screen == to
+            row.addView(Ui.iconButton(this, kind, name, if (on) Ui.button else Color.TRANSPARENT, if (on) Ui.text else Ui.soft) { go(to) },
+                LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        return row
+    }
+
+    private fun title(box: LinearLayout, value: String, chip: String, chipColor: Int) {
         val row = Ui.row(this)
-        row.addView(Ui.button(this, "‹") { go("home") }, LinearLayout.LayoutParams(d(52), -2))
-        row.addView(Ui.label(this, title, 22f).apply { setPadding(d(14), 0, 0, 0) })
+        val names = Ui.column(this)
+        names.addView(Ui.label(this, "VORTEX", 11f, Ui.soft).apply { letterSpacing = 0.45f })
+        names.addView(Ui.label(this, value, 28f).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) })
+        row.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
+        if (chip.isNotEmpty()) row.addView(Ui.label(this, chip, 12f, chipColor).apply {
+            setPadding(d(12), d(7), d(12), d(7))
+            background = Ui.round(context, Ui.card, 20, Ui.line)
+        })
         box.addView(row)
     }
 
+    /** Linha de cartão com ícone, título, descrição e um controle opcional à direita. */
+    private fun feature(kind: Icon.Kind, name: String, detail: String, end: View?): LinearLayout {
+        val row = Ui.row(this)
+        row.addView(ImageView(this).apply {
+            setImageDrawable(Icon(kind, Ui.text))
+            setPadding(d(10), d(10), d(10), d(10))
+            background = Ui.round(context, Ui.button, 14)
+        }, LinearLayout.LayoutParams(d(44), d(44)))
+        val words = Ui.column(this).apply { setPadding(d(12), 0, d(8), 0) }
+        words.addView(Ui.label(this, name, 15f).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) })
+        words.addView(Ui.label(this, detail, 12f, Ui.soft))
+        row.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+        if (end != null) row.addView(end)
+        return row
+    }
+
+    private fun summary(): String {
+        val cloud = prefs.getBoolean("xcloud", true)
+        val res = if (cloud) "720p" else listOf("480p", "720p", "1080p")[prefs.getInt("res", 1)]
+        val fps = if (cloud) "30" else listOf("24", "30", "60")[prefs.getInt("fps", 1)]
+        val audio = listOf("sem áudio", "áudio do jogo", "microfone", "jogo + mic")[prefs.getInt("audiomode", 1)]
+        return "$res  ·  $fps FPS  ·  $audio"
+    }
+
     private fun home(box: LinearLayout) {
-        box.addView(Ui.label(this, "V O R T E X", 12f, Ui.soft))
-        box.addView(Ui.label(this, "Gravador", 26f))
+        title(box, "Gravador", "● Pronto", Ui.text)
+
+        val record = RecordButton(this, false, false).apply { setOnClickListener { begin(false) } }
+        box.addView(record, LinearLayout.LayoutParams(d(200), d(200)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = d(20)
+        })
+        box.gap(Ui.label(this, "Toque para gravar", 16f).apply { gravity = Gravity.CENTER }, 8)
+        box.gap(Ui.label(this, summary(), 12f, Ui.soft).apply { gravity = Gravity.CENTER }, 4)
+
+        val clips = Ui.column(this, Ui.card)
+        val clip = listOf(30, 60, 90, 120)[prefs.getInt("clip", 1)]
+        clips.addView(feature(Icon.Kind.SCISSORS, "Clipes", "Salva os últimos ${clip}s com um toque", null))
+        segments(clips, "clip", listOf("30s", "60s", "90s", "120s"), 1)
+        clips.gap(Ui.button(this, "Ativar clipes", Ui.text, Ui.bg) { begin(true) }, 10)
+        box.gap(clips, 24)
+
+        val cloud = Ui.column(this, Ui.card)
+        val toggle = Switch(this).apply {
+            contentDescription = "Modo xCloud"
+            isChecked = prefs.getBoolean("xcloud", true)
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            thumbTintList = ColorStateList(states, intArrayOf(Color.WHITE, Ui.soft))
+            trackTintList = ColorStateList(states, intArrayOf(Ui.red, Ui.line))
+            minWidth = d(52)
+            minHeight = d(48)
+            setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("xcloud", v).apply(); render() }
+        }
+        cloud.addView(feature(Icon.Kind.GAMEPAD, "Modo xCloud", "720p 30 FPS, prioriza estabilidade", toggle))
+        box.gap(cloud, 12)
 
         val stat = StatFs(Environment.getExternalStorageDirectory().path)
         val space = Ui.column(this, Ui.card)
-        space.addView(Ui.label(this, "Espaço disponível: %.1f GB".format(stat.availableBytes / 1e9)))
+        space.addView(Ui.label(this, "%.1f GB livres".format(stat.availableBytes / 1e9), 14f))
         space.gap(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
-            progress = (stat.availableBytes * 100 / stat.totalBytes).toInt()
-        }, 6)
-        box.gap(space)
-
-        val record = Ui.label(this, "●", 72f, Ui.red).apply {
-            gravity = Gravity.CENTER
-            background = Ui.round(context, Ui.card, 80)
-            contentDescription = "Iniciar gravação"
-            setOnClickListener { begin(false) }
-        }
-        box.addView(record, LinearLayout.LayoutParams(d(150), d(150)).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = d(28)
-        })
-        box.gap(Ui.label(this, "Toque para gravar", 15f, Ui.soft).apply { gravity = Gravity.CENTER }, 10)
-
-        val clip = listOf(30, 60, 90, 120)[prefs.getInt("clip", 1)]
-        box.gap(Ui.button(this, "✂  Ativar clipes (últimos ${clip}s)") { begin(true) }, 24)
-        box.gap(Ui.label(this, "Toque na bolinha para salvar. Segure para encerrar.", 12f, Ui.soft), 6)
-
-        val on = prefs.getBoolean("xcloud", true)
-        val cloud = Ui.column(this, Ui.card)
-        cloud.addView(Switch(this).apply {
-            text = "Modo xCloud\n720p · 30 FPS · prioriza estabilidade"
-            setTextColor(Ui.text)
-            isChecked = on
-            setOnCheckedChangeListener { _, v -> prefs.edit().putBoolean("xcloud", v).apply() }
-        })
-        box.gap(cloud)
-
-        val row = Ui.row(this)
-        row.cell(Ui.button(this, "Configurações") { go("settings") }, true)
-        row.cell(Ui.button(this, "Histórico") { go("history") }, false)
-        box.gap(row)
+            progress = ((stat.totalBytes - stat.availableBytes) * 100 / stat.totalBytes).toInt()
+            progressTintList = ColorStateList.valueOf(Ui.soft)
+            progressBackgroundTintList = ColorStateList.valueOf(Ui.line)
+        }, 8, d(6))
+        box.gap(space, 12)
     }
 
     private fun recording(box: LinearLayout) {
         val service = RecorderService.current ?: return
-        val status = Ui.label(this, "", 16f)
-        val time = Ui.label(this, "", 56f).apply { gravity = Gravity.CENTER }
-        val audio = Ui.label(this, "", 14f, Ui.soft)
-        val meter = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
-        box.addView(status)
-        box.gap(time, 80)
+        title(box, if (service.clips) "Clipes" else "Gravando", "● AO VIVO", Color.rgb(255, 77, 90))
+        val time = Ui.label(this, "", 64f).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL)
+            fontFeatureSettings = "tnum"
+        }
+        val status = Ui.label(this, "", 13f, Ui.soft).apply { gravity = Gravity.CENTER }
+        box.gap(time, 28)
+        box.gap(status, 0)
+
+        val stop = RecordButton(this, true, animations()).apply { setOnClickListener { service.finish(); render() } }
+        box.addView(stop, LinearLayout.LayoutParams(d(180), d(180)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            topMargin = d(20)
+        })
+        box.gap(Ui.label(this, "Toque para finalizar", 13f, Ui.soft).apply { gravity = Gravity.CENTER }, 4)
+
+        val meter = LevelView(this)
+        val audio = Ui.label(this, "", 13f)
         val card = Ui.column(this, Ui.card)
         card.addView(audio)
-        card.gap(meter, 8)
-        box.gap(card, 80)
-        val row = Ui.row(this)
-        val pause = Ui.button(this, "Pausar") {
+        card.gap(meter, 10, d(40))
+        box.gap(card, 24)
+
+        var icon = Icon.Kind.PAUSE
+        val action = Ui.iconButton(this, if (service.clips) Icon.Kind.SCISSORS else Icon.Kind.PAUSE, "") {
             if (service.clips) service.saveClip() else service.togglePause()
         }
-        row.cell(pause, true)
-        row.cell(Ui.button(this, "Finalizar", Ui.red) { service.finish(); render() }, false)
-        box.gap(row)
-        box.gap(Ui.button(this, "Histórico") { go("history") }, 12)
+        box.gap(action, 12)
         live = {
-            status.text = if (service.clips) "● Clipes ativos (${service.clipSeconds}s)" else if (service.paused) "Pausado" else "● Gravando"
+            status.text = if (service.clips) "Guardando os últimos ${service.clipSeconds}s" else if (service.paused) "Pausado" else "Gravação em andamento"
             time.text = Ui.time(service.elapsed())
-            pause.text = if (service.clips) "Salvar clipe" else if (service.paused) "Continuar" else "Pausar"
-            audio.text = if (!service.capturesGame) "Áudio do jogo: desligado"
+            time.alpha = if (service.paused) 0.45f else 1f
+            action.text = if (service.clips) "Salvar clipe" else if (service.paused) "Continuar" else "Pausar"
+            val wanted = if (service.clips) Icon.Kind.SCISSORS else if (service.paused) Icon.Kind.PLAY else Icon.Kind.PAUSE
+            if (wanted != icon) {
+                icon = wanted
+                action.setCompoundDrawablesWithIntrinsicBounds(null, Icon(wanted, Ui.text, d(20)), null, null)
+            }
+            audio.text = if (!service.capturesGame) "Áudio do jogo desligado"
                 else if (service.heardGame) "Áudio do jogo: captando" else "Áudio do jogo: nenhum som ainda"
-            meter.progress = (service.level * 100).toInt()
+            meter.push(if (service.paused) 0f else service.level)
         }
         live?.invoke()
     }
 
-    private fun options(box: LinearLayout, title: String, key: String, labels: List<String>, def: Int) {
-        box.gap(Ui.label(this, title, 13f, Ui.soft), 18)
+    private fun segments(box: LinearLayout, key: String, labels: List<String>, def: Int) {
         val row = Ui.row(this).apply {
-            background = Ui.round(context, Ui.card, 14)
+            background = Ui.round(context, Ui.bg, 14, Ui.line)
             setPadding(d(4), d(4), d(4), d(4))
         }
         val selected = prefs.getInt(key, def)
         labels.forEachIndexed { i, name ->
             val on = i == selected
-            row.addView(Ui.button(this, name, if (on) Ui.text else Color.TRANSPARENT, if (on) Ui.bg else Ui.text) {
+            row.addView(Ui.button(this, name, if (on) Ui.button else Color.TRANSPARENT, if (on) Ui.text else Ui.soft) {
                 prefs.edit().putInt(key, i).apply()
                 render()
-            }.apply { textSize = 13f }, LinearLayout.LayoutParams(0, -1, 1f))
+            }.apply { textSize = 13f; minHeight = d(44); isSelected = on }, LinearLayout.LayoutParams(0, -1, 1f))
         }
-        box.gap(row, 6)
+        box.gap(row, 8)
+    }
+
+    private fun options(box: LinearLayout, name: String, key: String, labels: List<String>, def: Int) {
+        box.gap(Ui.label(this, name, 13f, Ui.soft), 14)
+        segments(box, key, labels, def)
+    }
+
+    private fun section(box: LinearLayout, kind: Icon.Kind, name: String, detail: String): LinearLayout {
+        val card = Ui.column(this, Ui.card)
+        card.addView(feature(kind, name, detail, null))
+        box.gap(card, 16)
+        return card
     }
 
     private fun settings(box: LinearLayout) {
-        header(box, "Configurações")
-        options(box, "Áudio", "audiomode", listOf("Mudo", "Jogo", "Mic", "Os dois"), 1)
-        options(box, "Duração do clipe", "clip", listOf("30s", "60s", "90s", "120s"), 1)
-        options(box, "Botão flutuante", "style", listOf("Ilha", "Bolinha"), 0)
-        box.gap(Ui.label(this, "Tamanho do botão", 13f, Ui.soft), 18)
-        box.gap(SeekBar(this).apply {
+        title(box, "Ajustes", "", Ui.text)
+
+        val video = section(box, Icon.Kind.RECORD, "Vídeo", "Vale na próxima gravação")
+        options(video, "Resolução (Modo xCloud desligado)", "res", listOf("480p", "720p", "1080p"), 1)
+        options(video, "Quadros por segundo", "fps", listOf("24", "30", "60"), 1)
+        options(video, "Qualidade", "quality", listOf("Econômica", "Média", "Alta"), 1)
+        options(video, "Orientação", "orient", listOf("Paisagem", "Retrato"), 0)
+        video.gap(Ui.label(this, "1080p e 60 FPS ainda precisam ser testados no seu aparelho.", 12f, Ui.soft), 10)
+
+        val sound = section(box, Icon.Kind.SOUND, "Áudio", "O app de origem pode bloquear a captura")
+        options(sound, "Fonte", "audiomode", listOf("Mudo", "Jogo", "Mic", "Os dois"), 1)
+
+        val float = section(box, Icon.Kind.GAMEPAD, "Botão flutuante", "Aparece sobre o jogo")
+        options(float, "Estilo", "style", listOf("Ilha", "Bolinha"), 0)
+        val size = Ui.label(this, "Tamanho: ${prefs.getInt("size", 100)}%", 13f, Ui.soft)
+        float.gap(size, 14)
+        float.gap(SeekBar(this).apply {
             max = 100
             progress = prefs.getInt("size", 100) - 80
+            thumbTintList = ColorStateList.valueOf(Ui.text)
+            progressTintList = ColorStateList.valueOf(Ui.red)
+            progressBackgroundTintList = ColorStateList.valueOf(Ui.line)
+            contentDescription = "Tamanho do botão flutuante"
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, user: Boolean) {
                     prefs.edit().putInt("size", p + 80).apply()
+                    size.text = "Tamanho: ${p + 80}%"
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
-        }, 6, d(48))
-        options(box, "Resolução (com Modo xCloud desligado)", "res", listOf("480p", "720p", "1080p"), 1)
-        options(box, "Quadros por segundo", "fps", listOf("24", "30", "60"), 1)
-        options(box, "Qualidade", "quality", listOf("Econômica", "Equilibrada", "Alta"), 1)
-        options(box, "Orientação do vídeo", "orient", listOf("Paisagem", "Retrato"), 0)
-        box.gap(Ui.label(this, "1080p e 60 FPS ainda precisam ser testados no seu aparelho. As mudanças valem na próxima gravação.", 12f, Ui.soft))
+        }, 4, d(48))
+
+        val look = section(box, Icon.Kind.SLIDERS, "Aparência", "Animações leves")
+        options(look, "Animações", "anim", listOf("Ligadas", "Desligadas"), 0)
     }
 
     private fun history(box: LinearLayout) {
-        header(box, "Histórico")
         val videos = Videos.list(this)
-        if (videos.isEmpty()) box.gap(Ui.label(this, "Nenhum vídeo ainda.", 14f, Ui.soft))
+        title(box, "Histórico", "${videos.size} vídeos", Ui.soft)
+        if (videos.isEmpty()) {
+            val empty = Ui.column(this, Ui.card)
+            empty.addView(feature(Icon.Kind.HISTORY, "Nada gravado ainda", "Suas gravações e clipes aparecem aqui", null))
+            box.gap(empty, 24)
+        }
         val date = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR"))
         for (v in videos) {
             val card = Ui.column(this, Ui.card)
-            val row = Ui.row(this)
-            val thumb = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setBackgroundColor(Ui.button)
-                contentDescription = "Reproduzir"
-                runCatching { setImageBitmap(contentResolver.loadThumbnail(v.uri, Size(320, 180), null)) }
+            val frame = FrameLayout(this).apply {
+                background = Ui.round(context, Ui.button, 14)
+                clipToOutline = true
+                contentDescription = "Reproduzir ${v.name}"
+                isClickable = true
                 setOnClickListener { open(v.uri) }
             }
-            row.addView(thumb, LinearLayout.LayoutParams(d(112), d(64)))
-            val fps = Regex("_(\\d+)fps").find(v.name)?.groupValues?.get(1)?.let { " · $it FPS" } ?: ""
-            row.addView(Ui.label(this, "${v.name}\n${Ui.time(v.ms)} · ${v.width}x${v.height}$fps\n" +
-                "%.1f MB · %s".format(v.bytes / 1e6, date.format(Date(v.date))), 12f).apply { setPadding(d(10), 0, 0, 0) },
-                LinearLayout.LayoutParams(0, -2, 1f))
-            card.addView(row)
+            frame.addView(ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                runCatching { setImageBitmap(contentResolver.loadThumbnail(v.uri, Size(640, 360), null)) }
+            }, FrameLayout.LayoutParams(-1, -1))
+            frame.addView(ImageView(this).apply {
+                setImageDrawable(Icon(Icon.Kind.PLAY, Color.WHITE))
+                setPadding(d(12), d(12), d(12), d(12))
+                background = Ui.round(context, Color.argb(160, 0, 0, 0), 24)
+            }, FrameLayout.LayoutParams(d(48), d(48), Gravity.CENTER))
+            frame.addView(Ui.label(this, Ui.time(v.ms), 12f, Color.WHITE).apply {
+                setPadding(d(8), d(3), d(8), d(3))
+                background = Ui.round(context, Color.argb(190, 0, 0, 0), 8)
+            }, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).apply { setMargins(d(8), d(8), d(8), d(8)) })
+            card.addView(frame, LinearLayout.LayoutParams(-1, d(160)))
+            val fps = Regex("_(\\d+)fps").find(v.name)?.groupValues?.get(1)?.let { "  ·  $it FPS" } ?: ""
+            card.gap(Ui.label(this, v.name.removeSuffix(".mp4"), 14f), 10)
+            card.gap(Ui.label(this, "${v.width}x${v.height}$fps  ·  %.1f MB  ·  %s".format(v.bytes / 1e6, date.format(Date(v.date))), 12f, Ui.soft), 2)
             val actions = Ui.row(this)
-            actions.cell(Ui.button(this, "Renomear") { rename(v) }.apply { textSize = 12f }, true)
-            actions.cell(Ui.button(this, "Enviar") { share(v.uri) }.apply { textSize = 12f }, false)
-            actions.cell(Ui.button(this, "Galeria") { gallery() }.apply { textSize = 12f }, false)
-            actions.cell(Ui.button(this, "Excluir") { delete(v) }.apply { textSize = 12f }, false)
+            actions.cell(Ui.iconButton(this, Icon.Kind.EDIT, "Renomear") { rename(v) }, true)
+            actions.cell(Ui.iconButton(this, Icon.Kind.SHARE, "Enviar") { share(v.uri) }, false)
+            actions.cell(Ui.iconButton(this, Icon.Kind.GALLERY, "Galeria") { gallery() }, false)
+            actions.cell(Ui.iconButton(this, Icon.Kind.TRASH, "Excluir") { delete(v) }, false)
             card.gap(actions, 10)
-            box.gap(card, 12)
+            box.gap(card, 14)
         }
     }
 
