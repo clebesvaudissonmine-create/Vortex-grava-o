@@ -3,49 +3,50 @@ package com.vortex.gravador
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewConfiguration
-import android.view.WindowManager
-import android.widget.LinearLayout
+import android.view.*
 import android.widget.TextView
 import kotlin.math.abs
 
-/** Barra flutuante: pequena; um toque abre os controles. Não recebe foco, então não captura o controle. */
+/**
+ * Botão flutuante. Não recebe foco, então não captura o controle.
+ * Ilha: pílula que abre ao toque. Bolinha: ponto que abre ao toque.
+ * Clipes: toque salva o clipe, segurar abre os controles.
+ */
 class Overlay(
     private val context: Context,
     private val scale: Float,
+    private val bubble: Boolean,
+    private val clips: Boolean,
     private val onPause: () -> Unit,
+    private val onClip: () -> Unit,
     private val onStop: () -> Unit
 ) {
     private val windows = context.getSystemService(WindowManager::class.java)
-    private fun dp(v: Int) = (v * scale * context.resources.displayMetrics.density).toInt()
-    private fun round(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(40).toFloat() }
+    private fun dp(v: Int) = Ui.dp(context, (v * scale).toInt())
+    private var open = false
+    private var flashUntil = 0L
 
-    private fun item(text: String, color: Int, action: (() -> Unit)?) = TextView(context).apply {
-        this.text = text
+    private fun item(value: String, color: Int, action: (() -> Unit)?) = TextView(context).apply {
+        text = value
         setTextColor(Color.WHITE)
         textSize = 13f * scale
         gravity = Gravity.CENTER
-        setPadding(dp(12), 0, dp(12), 0)
-        background = round(color)
+        setPadding(dp(10), 0, dp(10), 0)
+        background = Ui.round(context, color, 40)
         if (action != null) setOnClickListener { action() }
     }
 
-    private val time = item("● 00:00", Color.TRANSPARENT, null)
-    private val pause = item("Pausar", Color.rgb(42, 45, 52)) { onPause() }
-    private val stop = item("Finalizar", Color.rgb(217, 45, 58)) { onStop() }
-    private val close = item("–", Color.rgb(42, 45, 52)) { setOpen(false) }
-    private val bar = LinearLayout(context).apply {
+    private val main = item("●", Color.argb(215, 8, 9, 10), null)
+    private val controls = mutableListOf<View>().apply {
+        if (!clips) add(item("Pausar", Color.rgb(42, 45, 52)) { onPause() })
+        add(item(if (clips) "Encerrar clipes" else "Finalizar", Ui.red) { onStop() })
+        add(item("–", Color.rgb(42, 45, 52)) { setOpen(false) })
+    }
+    private val bar = android.widget.LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(4), dp(4), dp(4), dp(4))
-        background = round(Color.argb(225, 8, 9, 10))
-        addView(time, LinearLayout.LayoutParams(-2, dp(32)))
-        for (b in listOf(pause, stop, close)) {
-            addView(b, LinearLayout.LayoutParams(-2, dp(40)).apply { marginStart = dp(6) })
-        }
+        val small = bubble || clips
+        addView(main, android.widget.LinearLayout.LayoutParams(if (small) dp(52) else -2, if (small) dp(52) else dp(36)))
+        for (c in controls) addView(c, android.widget.LinearLayout.LayoutParams(-2, dp(44)).apply { marginStart = dp(6) })
     }
     private val params = WindowManager.LayoutParams(
         -2, -2,
@@ -54,8 +55,9 @@ class Overlay(
         PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.START; x = 40; y = 20 }
 
-    private fun setOpen(open: Boolean) {
-        for (b in listOf(pause, stop, close)) b.visibility = if (open) View.VISIBLE else View.GONE
+    private fun setOpen(value: Boolean) {
+        open = value
+        controls.forEach { it.visibility = if (value) View.VISIBLE else View.GONE }
     }
 
     fun show() {
@@ -65,33 +67,54 @@ class Overlay(
         var startX = 0
         var startY = 0
         var moved = false
+        var held = false
         val slop = ViewConfiguration.get(context).scaledTouchSlop
-        time.setOnTouchListener { _, e ->
+        val hold = Runnable { held = true; setOpen(true) }
+        main.setOnTouchListener { v, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y; moved = false
+                    downX = e.rawX; downY = e.rawY; startX = params.x; startY = params.y
+                    moved = false; held = false
+                    if (clips) v.postDelayed(hold, 500)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX
                     val dy = e.rawY - downY
-                    if (abs(dx) > slop || abs(dy) > slop) moved = true
+                    if (abs(dx) > slop || abs(dy) > slop) { moved = true; v.removeCallbacks(hold) }
                     if (moved) {
                         params.x = (startX + dx).toInt().coerceAtLeast(0)
                         params.y = (startY + dy).toInt().coerceAtLeast(0)
                         windows.updateViewLayout(bar, params)
                     }
                 }
-                MotionEvent.ACTION_UP -> if (!moved) setOpen(pause.visibility != View.VISIBLE)
+                MotionEvent.ACTION_UP -> {
+                    v.removeCallbacks(hold)
+                    if (!moved && !held) {
+                        if (clips && !open) onClip() else setOpen(!open)
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> v.removeCallbacks(hold)
             }
             true
         }
         windows.addView(bar, params)
     }
 
-    fun update(ms: Long, paused: Boolean) {
-        val s = ms / 1000
-        time.text = (if (paused) "II " else "● ") + "%02d:%02d".format(s / 60, s % 60)
-        pause.text = if (paused) "Continuar" else "Pausar"
+    fun flash(value: String) {
+        flashUntil = System.currentTimeMillis() + 1500
+        main.text = value
+    }
+
+    fun update(ms: Long, paused: Boolean, silent: Boolean, clipSeconds: Int) {
+        (controls.first() as TextView).let { if (!clips) it.text = if (paused) "Continuar" else "Pausar" }
+        if (System.currentTimeMillis() < flashUntil) return
+        val warn = if (silent) " sem som" else ""
+        main.text = when {
+            clips -> "✂\n${clipSeconds}s"
+            bubble -> if (paused) "II" else "●"
+            else -> (if (paused) "II " else "● ") + Ui.time(ms) + warn
+        }
+        main.setTextColor(if (paused) Ui.soft else if (clips) Color.WHITE else Color.rgb(255, 77, 90))
     }
 
     fun hide() {
