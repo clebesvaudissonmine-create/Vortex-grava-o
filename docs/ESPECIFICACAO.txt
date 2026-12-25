@@ -1,0 +1,280 @@
+VORTEX SCREEN RECORDER — PROJETO COMPLETO
+
+Atue como engenheiro Android sênior, especialista em captura de tela, processamento de vídeo, áudio e otimização de desempenho.
+
+Sua missão é desenvolver um módulo profissional de gravação de tela integrado ao projeto VORTEX existente.
+
+O módulo deve funcionar especialmente bem no Samsung Galaxy A15 4G, Android 16, com 4 GB de RAM.
+
+1. OBJETIVO PRINCIPAL
+
+Criar um gravador de tela completo, leve e estável, com qualidade configurável.
+
+Prioridades:
+
+- Equilíbrio entre qualidade e desempenho.
+- Baixo consumo de RAM.
+- Estabilidade durante jogos.
+- Compatibilidade com Android 16.
+- Integração completa ao VORTEX.
+- Compatibilidade com Xbox Cloud Gaming.
+
+Não criar outro aplicativo independente.
+
+2. INTERFACE VISUAL
+
+Identidade visual:
+
+- Preto e grafite.
+- Minimalista.
+- Painéis discretos.
+- Transparências moderadas.
+- Ícones vetoriais originais.
+- Animações leves e opcionais.
+- Sem excesso de brilho ou efeitos.
+
+Criar uma interface com:
+
+- Botão iniciar gravação.
+- Botão pausar.
+- Botão continuar.
+- Botão finalizar.
+- Indicador de gravação.
+- Cronômetro.
+- Indicador de espaço disponível.
+- Acesso às configurações.
+- Histórico de gravações.
+
+3. MECANISMO DE GRAVAÇÃO
+
+Implementar utilizando APIs nativas do Android:
+
+- MediaProjection.
+- MediaRecorder ou MediaCodec, conforme a arquitetura mais adequada.
+- VirtualDisplay.
+- Codificação H.264.
+- Exportação MP4.
+- Serviço de primeiro plano.
+- Gerenciamento correto de permissões.
+
+A gravação deve:
+
+- Funcionar em modo retrato e paisagem.
+- Preservar a resolução configurada.
+- Evitar travamentos.
+- Liberar memória após finalizar.
+- Tratar interrupções corretamente.
+- Evitar arquivos corrompidos.
+
+4. QUALIDADE DE VÍDEO
+
+Oferecer configurações:
+
+Resolução:
+
+- 480p.
+- 720p.
+- 1080p.
+
+FPS:
+
+- 24 FPS.
+- 30 FPS.
+- 60 FPS.
+
+Qualidade:
+
+- Econômica.
+- Equilibrada.
+- Alta.
+
+Permitir configurar bitrate de acordo com resolução e FPS.
+
+Não prometer 1080p60 se o dispositivo não conseguir manter essa configuração de forma estável.
+
+5. SISTEMA DE ÁUDIO
+
+Implementar três modos:
+
+1. Áudio interno.
+2. Microfone.
+3. Áudio interno + microfone.
+
+Requisitos:
+
+- Controle de volume quando tecnicamente possível.
+- Verificação das permissões.
+- Tratamento de ausência de áudio.
+- Sincronização entre áudio e vídeo.
+- Indicador visual de captura de áudio.
+
+IMPORTANTE:
+
+Utilizar AudioPlaybackCapture quando permitido pelo Android e pelo aplicativo de origem.
+
+Respeitar as políticas de captura de áudio, permissões e restrições dos aplicativos.
+
+Nunca apresentar uma gravação silenciosa como se tivesse áudio.
+
+6. COMPATIBILIDADE COM XCLOUD
+
+Esta é uma prioridade do projeto.
+
+O gravador precisa funcionar com Xbox Cloud Gaming:
+
+- Pelo navegador.
+- Pelo aplicativo Xbox.
+- Em orientação paisagem.
+- Durante partidas.
+- Com controles Bluetooth.
+- Com controles USB.
+
+Criar um perfil especial chamado MODO XCLOUD.
+
+Esse perfil deve:
+
+- Priorizar estabilidade.
+- Reduzir processamento desnecessário.
+- Evitar animações pesadas.
+- Controlar o uso de memória.
+- Evitar tarefas desnecessárias em segundo plano.
+- Preservar a transmissão do jogo.
+- Manter o botão flutuante acessível.
+- Evitar interferência nos controles.
+
+Não fechar, reiniciar ou modificar o navegador ou aplicativo Xbox.
+
+Respeitar FLAG_SECURE, DRM e todas as restrições de captura do sistema.
+
+Não tentar contornar bloqueios de captura.
+
+7. BOTÃO FLUTUANTE
+
+Criar um botão flutuante discreto.
+
+Funcionalidades:
+
+- Iniciar gravação.
+- Pausar.
+- Retomar.
+- Finalizar.
+- Arrastar pela tela.
+- Recolher para um pequeno indicador.
+- Ajustar posição.
+
+O botão não deve atrapalhar os controles dos jogos.
+
+Utilizar as permissões de sobreposição necessárias e explicar ao usuário como ativá-las.
+
+8. HISTÓRICO E ARQUIVOS
+
+Criar uma biblioteca interna com:
+
+- Miniatura do vídeo.
+- Nome.
+- Duração.
+- Resolução.
+- FPS.
+- Tamanho do arquivo.
+- Data da gravação.
+
+Permitir:
+
+- Reproduzir.
+- Renomear.
+- Excluir.
+- Compartilhar.
+- Abrir na galeria.
+
+Salvar utilizando armazenamento compatível com Android moderno, preferencialmente MediaStore.
+
+9. OTIMIZAÇÃO DE DESEMPENHO
+
+Otimizar especificamente para aparelhos com 4 GB de RAM.
+
+Implementar:
+
+- Gerenciamento de buffers.
+- Liberação de recursos.
+- Controle de processamento.
+- Prevenção de vazamentos de memória.
+- Codificação por hardware quando disponível.
+- Verificação de capacidade do encoder.
+- Controle de temperatura e estabilidade quando houver dados disponíveis.
+
+Não utilizar root.
+Não alterar clocks.
+Não prometer otimizações impossíveis.
+Não encerrar processos de outros aplicativos à força.
+
+10. SEGURANÇA E CONFIABILIDADE
+
+- Solicitar autorização de captura ao usuário.
+- Exibir indicador de gravação.
+- Respeitar permissões.
+- Encerrar a captura corretamente.
+- Tratar chamadas e interrupções do sistema.
+- Não capturar conteúdo protegido.
+- Não gravar escondido.
+
+11. TESTES
+
+Criar uma lista de testes para:
+
+1. Gravação normal.
+2. Gravação com microfone.
+3. Gravação com áudio interno.
+4. Gravação em paisagem.
+5. Gravação em 720p30.
+6. Gravação em 1080p30.
+7. Teste de 60 FPS.
+8. Teste com controle Bluetooth.
+9. Teste com controle USB.
+10. xCloud pelo navegador.
+11. xCloud pelo aplicativo Xbox.
+12. Teste de estabilidade e consumo de memória.
+
+Registrar os resultados reais, sem inventar testes aprovados.
+
+12. REGRAS DE DESENVOLVIMENTO
+
+Antes de programar:
+
+1. Analisar todos os arquivos do VORTEX.
+2. Identificar linguagem e framework.
+3. Entender a arquitetura atual.
+4. Identificar o sistema de navegação.
+5. Verificar como os módulos existentes são integrados.
+6. Identificar dependências e permissões.
+7. Apresentar um plano de implementação.
+
+Não substituir arquivos sem necessidade.
+Não remover funcionalidades existentes.
+Não criar estruturas duplicadas.
+Não modificar módulos não relacionados.
+
+13. FLUXO DE APROVAÇÃO
+
+TRABALHE EM ETAPAS.
+
+ETAPA 1 — Análise completa do projeto.
+
+ETAPA 2 — Apresentação da arquitetura e interface proposta.
+
+ETAPA 3 — Aguardar minha aprovação.
+
+ETAPA 4 — Implementar o mecanismo de gravação.
+
+ETAPA 5 — Implementar áudio e botão flutuante.
+
+ETAPA 6 — Implementar o Modo xCloud.
+
+ETAPA 7 — Implementar biblioteca e configurações.
+
+ETAPA 8 — Testes, correções e otimização.
+
+ETAPA 9 — Preparar compilação APK pelo GitHub Actions, caso a estrutura do projeto permita.
+
+IMPORTANTE: Não implemente nada antes de apresentar a análise e receber minha aprovação.
+
+O resultado final deve ser um módulo integrado ao VORTEX, funcional, estável e preparado para o Galaxy A15.

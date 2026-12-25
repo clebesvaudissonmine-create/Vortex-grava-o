@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Gravando</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}a{color:#e8e9eb;text-decoration:none}a:hover{color:#fff}</style></helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:28px 20px;background:#0e0f11;color:#e8e9eb;font-family:system-ui,sans-serif;display:flex;flex-direction:column;gap:16px">
+  <div style="display:flex;align-items:center;gap:10px;font-size:15px">
+    <span style="width:12px;height:12px;border-radius:50%;background:#ff4d5a"></span>
+    <sc-if value="{{ paused }}" hint-placeholder-val="{{ false }}"><span>Pausado</span></sc-if>
+    <sc-if value="{{ running }}" hint-placeholder-val="{{ true }}"><span>Gravando</span></sc-if>
+    <span style="margin-left:auto;color:#9a9ea6">720p · 30 FPS</span>
+  </div>
+  <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px">
+    <div style="font-size:60px;font-weight:300;font-variant-numeric:tabular-nums">00:12:48</div>
+    <div style="font-size:14px;color:#9a9ea6">Aprox. 460 MB · 17,9 GB livres</div>
+  </div>
+  <div style="background:#17191d;border:1px solid #262930;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;justify-content:space-between;font-size:14px"><span>Áudio interno</span><span style="color:#b6bac2">Captando som</span></div>
+    <div style="display:flex;align-items:flex-end;gap:4px;height:28px" role="img" aria-label="Nível de áudio">
+      <sc-for list="{{ bars }}" as="b" hint-placeholder-count="20"><span style="flex:1;border-radius:2px;background:#8b909a;height:{{ b.h }}"></span></sc-for>
+    </div>
+    <div style="display:flex;justify-content:space-between;font-size:14px"><span>Microfone</span><span style="color:#9a9ea6">Desligado</span></div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+    <button onClick="{{ toggle }}" style="height:60px;border:0;border-radius:16px;background:#23262c;color:#e8e9eb;font:600 16px system-ui">{{ label }}</button>
+    <a href="Historico.dc.html" style="height:60px;border-radius:16px;background:#d92d3a;color:#fff;font-weight:600;font-size:16px;display:flex;align-items:center;justify-content:center">Finalizar</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { paused: false };
+  renderVals() {
+    const p = this.state.paused;
+    const hs = [8,14,22,18,10,16,28,20,12,8,18,24,16,10,20,26,14,8,12,6];
+    return { paused: p, running: !p, label: p ? 'Continuar' : 'Pausar',
+      bars: hs.map(h => ({ h: (p ? 4 : h) + 'px' })),
+      toggle: () => this.setState({ paused: !p }) };
+  }
+}
+</script>
+</body>
+</html>

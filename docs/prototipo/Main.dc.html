@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Início</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}a{color:#e8e9eb;text-decoration:none}a:hover{color:#fff}</style></helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:28px 20px 20px;background:#0e0f11;color:#e8e9eb;font-family:system-ui,sans-serif;display:flex;flex-direction:column;gap:16px">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div>
+      <div style="font-size:12px;letter-spacing:4px;color:#9a9ea6">VORTEX</div>
+      <h1 style="margin:4px 0 0;font-size:24px">Gravador</h1>
+    </div>
+    <a href="Config.dc.html" aria-label="Configurações" style="width:44px;height:44px;border-radius:12px;background:#191b1f;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e8e9eb" stroke-width="1.8" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg></a>
+  </div>
+  <div style="background:#17191d;border:1px solid #262930;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+    <div style="display:flex;justify-content:space-between;font-size:14px"><span>Espaço disponível</span><span style="color:#b6bac2">18,4 GB</span></div>
+    <div style="height:6px;border-radius:3px;background:#2a2d34"><div style="width:62%;height:6px;border-radius:3px;background:#8b909a"></div></div>
+  </div>
+  <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; width: 350px; height: 497px">
+    <div style="font-size:52px;font-weight:300;font-variant-numeric:tabular-nums">00:00:00</div>
+    <a href="Gravando.dc.html" aria-label="Iniciar gravação" style="width:148px;height:148px;border-radius:50%;border:2px solid #3a3e46;display:flex;align-items:center;justify-content:center"><span style="width:104px;height:104px;border-radius:50%;background:#d92d3a;display:block"></span></a>
+    <div style="font-size:15px;color:#b6bac2">Toque para gravar</div>
+  </div>
+  <div style="background:#17191d;border:1px solid #262930;border-radius:16px;padding:16px;display:flex;justify-content:space-between;align-items:center">
+    <div>
+      <div style="font-size:15px;font-weight:600">Modo xCloud</div>
+      <div style="font-size:13px;color:#9a9ea6;margin-top:4px">720p · 30 FPS · prioriza estabilidade</div>
+    </div>
+    <button onClick="{{ alternar }}" role="switch" aria-checked="{{ ligado }}" aria-label="Modo xCloud" style="width:52px;height:44px;border:0;padding:0;background:transparent"><span style="display:block;width:46px;height:28px;border-radius:14px;background:{{ trilho }};position:relative"><span style="position:absolute;left:{{ pos }};top:3px;width:22px;height:22px;border-radius:50%;background:#0e0f11"></span></span></button>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+    <a href="Config.dc.html" style="height:52px;border-radius:14px;background:#191b1f;display:flex;align-items:center;justify-content:center;font-size:15px">Áudio: interno</a>
+    <a href="Historico.dc.html" style="height:52px;border-radius:14px;background:#191b1f;display:flex;align-items:center;justify-content:center;font-size:15px">Histórico</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { on: true };
+  renderVals() {
+    const on = this.state.on;
+    return { ligado: on, trilho: on ? '#e8e9eb' : '#4a4e57', pos: on ? '21px' : '3px', alternar: () => this.setState({ on: !on }) };
+  }
+}
+</script>
+</body>
+</html>

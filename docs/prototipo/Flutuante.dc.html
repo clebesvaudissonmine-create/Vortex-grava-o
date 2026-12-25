@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Barra no jogo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}button{border:0;font-family:system-ui,sans-serif;cursor:pointer;color:#fff}</style></helmet>
+<div style="width:844px;height:390px;position:relative;overflow:hidden;background:#22252b;color:#e8e9eb;font-family:system-ui,sans-serif">
+  <div style="position:absolute;left:0;right:0;top:250px;text-align:center;font-size:15px;color:#b6bac2">Área do jogo · toque na barra para abrir</div>
+
+  <sc-if value="{{ ilhaFechada }}" hint-placeholder-val="{{ true }}">
+    <div style="position:absolute;top:12px;left:0;right:0;display:flex;justify-content:center">
+      <button onClick="{{ abrir }}" aria-label="Abrir controles" style="min-height:44px;padding:0;background:transparent;display:flex;align-items:flex-start;justify-content:center"><span style="height:{{ pilhaH }};width:{{ pilhaW }};border-radius:40px;background:#08090a;display:flex;align-items:center;justify-content:center;gap:10px;font-size:{{ fs }}"><span style="width:8px;height:8px;border-radius:50%;background:{{ corPonto }}"></span>{{ tempo }}</span></button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ ilhaAberta }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;top:12px;left:0;right:0;display:flex;justify-content:center">
+      <div style="padding: 8px; border-radius: 80px; background: #08090a; display: flex; align-items: center; gap: 10px; font-size: {{ fs }}">
+        <span style="display:flex;align-items:center;gap:8px;padding:0 12px"><span style="width:10px;height:10px;border-radius:50%;background:{{ corPonto }}"></span>{{ tempo }}</span>
+        <button onClick="{{ pausar }}" style="height:{{ bh }};width:{{ pausaW }};border-radius:40px;background:#2a2d34;font-size:{{ fs }}">{{ pausaTexto }}</button>
+        <button onClick="{{ finalizar }}" style="height:{{ bh }};width:{{ fimW }};border-radius:40px;background:#d92d3a;font-size:{{ fs }}">Finalizar</button>
+        <button onClick="{{ fechar }}" aria-label="Recolher" style="width:{{ bh }};height:{{ bh }};border-radius:50%;background:#2a2d34;font-size:20px;flex-shrink:0">–</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ bolaFechada }}" hint-placeholder-val="{{ false }}">
+    <button onClick="{{ tocarBola }}" onPointerDown="{{ pegar }}" onPointerMove="{{ mover }}" onPointerUp="{{ soltar }}" onPointerCancel="{{ soltar }}" aria-label="Abrir controles" style="touch-action:none;position:absolute;left:{{ bx }};top:{{ by }};width:{{ h }};height:{{ h }};border-radius:50%;background:rgba(8,9,10,0.8);display:flex;align-items:center;justify-content:center"><span style="width:45%;height:45%;border-radius:50%;background:#ff4d5a;display:block"></span></button>
+  </sc-if>
+
+  <sc-if value="{{ bolaAberta }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;top:16px;left:0;right:0;display:flex;justify-content:center">
+      <div style="padding:14px;border-radius:28px;background:rgba(8,9,10,0.92);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:{{ menuW }}">
+        <span style="height:{{ h }};display:flex;align-items:center;justify-content:center;font-size:{{ fs }}">{{ tempo }}</span>
+        <button onClick="{{ pausar }}" style="height:{{ h }};border-radius:16px;background:#2a2d34;font-size:{{ fs }}">{{ pausaTexto }}</button>
+        <button onClick="{{ finalizar }}" style="height:{{ h }};border-radius:16px;background:#d92d3a;font-size:{{ fs }}">Finalizar</button>
+        <button onClick="{{ fechar }}" style="height:{{ h }};border-radius:16px;background:#2a2d34;font-size:{{ fs }}">Fechar</button>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ done }}" hint-placeholder-val="{{ false }}">
+    <div style="position:absolute;top:80px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:12px">
+      <span style="font-size:18px">Gravação salva (simulação)</span>
+      <button onClick="{{ reiniciar }}" style="height:48px;padding:0 20px;border-radius:14px;background:#0e0f11;font-size:15px">Gravar de novo</button>
+    </div>
+  </sc-if>
+
+  <div style="position:absolute;left:12px;right:12px;bottom:12px;height:60px;box-sizing:border-box;padding:8px 14px;border-radius:16px;background:#0e0f11;display:flex;align-items:center;gap:12px;font-size:14px">
+    <label for="tam">Tamanho {{ pct }}</label>
+    <input id="tam" type="range" min="80" max="180" step="5" value="{{ size }}" onChange="{{ mudar }}" style="flex:1;height:44px;accent-color:#e8e9eb">
+    <button onClick="{{ usarIlha }}" style="height:44px;padding:0 14px;border-radius:12px;background:{{ bgIlha }};color:{{ fgIlha }}">Ilha</button>
+    <button onClick="{{ usarBola }}" style="height:44px;padding:0 14px;border-radius:12px;background:{{ bgBola }};color:{{ fgBola }}">Bolinha</button>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":844,"height":390}}'>
+class Component extends DCLogic {
+  state = { open: false, size: 100, mode: 'ilha', paused: false, done: false, secs: 768, x: 20, y: 110 };
+  componentDidMount() {
+    this.timer = setInterval(() => { if (!this.state.paused && !this.state.done) this.setState({ secs: this.state.secs + 1 }); }, 1000);
+  }
+  componentWillUnmount() { clearInterval(this.timer); }
+  renderVals() {
+    const { open, size, mode, paused, done, secs, x, y } = this.state;
+    const two = (n) => String(n).padStart(2, '0');
+    const d = Math.round(50 * size / 100);
+    const clamp = (v, max) => Math.min(Math.max(v, 0), max);
+    const k = size / 100, ilha = mode === 'ilha';
+    const on = '#e8e9eb', off = '#23262c';
+    return {
+      size, pct: size + '%',
+      h: Math.round(50 * k) + 'px', bh: Math.round(31 * k) + 'px', pilhaH: Math.round(20 * k) + 'px', pilhaW: Math.round(124 * k) + 'px', pausaW: Math.round(77 * k) + 'px', fimW: Math.round(84 * k) + 'px', fs: Math.round(13 * k) + 'px', menuW: Math.round(250 * k) + 'px',
+      ilhaFechada: !done && ilha && !open, ilhaAberta: !done && ilha && open,
+      bolaFechada: !done && !ilha && !open, bolaAberta: !done && !ilha && open,
+      done, tempo: two(Math.floor(secs / 60)) + ':' + two(secs % 60),
+      corPonto: paused ? '#9a9ea6' : '#ff4d5a',
+      bx: clamp(x, 844 - d) + 'px', by: clamp(y, 318 - d) + 'px',
+      finalizar: () => this.setState({ done: true, open: false }),
+      reiniciar: () => this.setState({ done: false, paused: false, secs: 0 }),
+      pegar: (e) => {
+        const el = e.currentTarget;
+        el.setPointerCapture(e.pointerId);
+        this.moved = false;
+        this.drag = { px: e.clientX, py: e.clientY, x: clamp(x, 844 - d), y: clamp(y, 318 - d), k: el.getBoundingClientRect().width / el.offsetWidth || 1 };
+      },
+      mover: (e) => {
+        const g = this.drag;
+        if (!g) return;
+        const dx = (e.clientX - g.px) / g.k, dy = (e.clientY - g.py) / g.k;
+        if (Math.abs(dx) + Math.abs(dy) > 6) this.moved = true;
+        if (this.moved) this.setState({ x: clamp(g.x + dx, 844 - d), y: clamp(g.y + dy, 318 - d) });
+      },
+      soltar: () => { this.drag = null; },
+      tocarBola: () => { if (!this.moved) this.setState({ open: true }); this.moved = false; },
+      pausaTexto: paused ? 'Continuar' : 'Pausar',
+      abrir: () => this.setState({ open: true }),
+      fechar: () => this.setState({ open: false }),
+      pausar: () => this.setState({ paused: !paused }),
+      mudar: (e) => this.setState({ size: Number(e.target.value) }),
+      usarIlha: () => this.setState({ mode: 'ilha', open: false }),
+      usarBola: () => this.setState({ mode: 'bola', open: false }),
+      bgIlha: ilha ? on : off, fgIlha: ilha ? '#0e0f11' : on,
+      bgBola: ilha ? off : on, fgBola: ilha ? on : '#0e0f11'
+    };
+  }
+}
+</script>
+</body>
+</html>

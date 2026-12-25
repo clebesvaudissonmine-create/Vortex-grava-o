@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Configurações</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}a{color:#e8e9eb;text-decoration:none}a:hover{color:#fff}</style></helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;padding:28px 20px;background:#0e0f11;color:#e8e9eb;font-family:system-ui,sans-serif;display:flex;flex-direction:column;gap:22px">
+  <div style="display:flex;align-items:center;gap:12px">
+    <a href="Main.dc.html" aria-label="Voltar" style="width:44px;height:44px;border-radius:12px;background:#191b1f;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#e8e9eb" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <h1 style="margin:0;font-size:22px">Configurações</h1>
+  </div>
+  <sc-for list="{{ groups }}" as="g" hint-placeholder-count="4">
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div style="font-size:13px;color:#9a9ea6">{{ g.name }}</div>
+      <div style="display:flex;gap:6px;background:#17191d;border-radius:14px;padding:6px">
+        <sc-for list="{{ g.options }}" as="o" hint-placeholder-count="3"><button onClick="{{ o.pick }}" aria-pressed="{{ o.on }}" style="flex:1;min-height:44px;border:0;border-radius:10px;background:{{ o.bg }};color:{{ o.fg }};font:500 14px system-ui">{{ o.label }}</button></sc-for>
+      </div>
+    </div>
+  </sc-for>
+  <div style="background:#17191d;border:1px solid #262930;border-radius:16px;padding:16px;font-size:13px;line-height:1.5;color:#b6bac2">60 FPS e 1080p só serão liberados se o aparelho sustentar a gravação nos testes.</div>
+  <div style="background:#17191d;border-radius:16px;padding:16px;display:flex;justify-content:space-between;font-size:14px"><span>Bitrate (automático)</span><span style="color:#b6bac2">{{ bitrate }}</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { sel: [1, 1, 1, 0] };
+  renderVals() {
+    const defs = [['Resolução', ['480p','720p','1080p']], ['Quadros por segundo', ['24','30','60']], ['Qualidade', ['Econômica','Equilibrada','Alta']], ['Áudio', ['Interno','Microfone','Os dois']]];
+    const s = this.state.sel;
+    const mbps = [2.5, 5, 8][s[0]] * [0.85, 1, 1.5][s[1]] * [0.65, 1, 1.4][s[2]];
+    return { bitrate: mbps.toFixed(1).replace('.', ',') + ' Mbps', groups: defs.map(([name, opts], i) => ({ name, options: opts.map((label, j) => {
+      const on = this.state.sel[i] === j;
+      return { label, on, bg: on ? '#e8e9eb' : 'transparent', fg: on ? '#0e0f11' : '#b6bac2',
+        pick: () => this.setState({ sel: this.state.sel.map((v, k) => k === i ? j : v) }) };
+    }) })) };
+  }
+}
+</script>
+</body>
+</html>
