@@ -13,8 +13,8 @@ class Icon(private val kind: Kind, private val color: Int, private val size: Int
         strokeWidth = 1.8f
     }
 
-    override fun getIntrinsicWidth() = size
-    override fun getIntrinsicHeight() = size
+    override fun getIntrinsicWidth() = if (size > 0) size else -1
+    override fun getIntrinsicHeight() = if (size > 0) size else -1
 
     override fun draw(canvas: Canvas) {
         val side = minOf(bounds.width(), bounds.height()).toFloat()
