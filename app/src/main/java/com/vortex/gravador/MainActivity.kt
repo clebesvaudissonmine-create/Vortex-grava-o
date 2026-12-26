@@ -36,6 +36,37 @@ class MainActivity : Activity() {
         }
     }
 
+    private var newVersion = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        checkUpdate(false)
+    }
+
+    private fun checkUpdate(asked: Boolean) {
+        Updates.latest { number ->
+            if (isDestroyed) return@latest
+            if (number != null && number > BuildConfig.VERSION_CODE) {
+                newVersion = number
+                render()
+            }
+            if (asked) toast(when {
+                number == null -> "Não deu para verificar. Confira a internet."
+                number > BuildConfig.VERSION_CODE -> "Há uma versão nova"
+                else -> "Você já está na versão mais recente"
+            })
+        }
+    }
+
+    private fun updateCard(box: LinearLayout) {
+        val card = Ui.column(this, Ui.card)
+        card.addView(feature(Icon.Kind.SHARE, "Atualização disponível", "Versão $newVersion", null))
+        card.gap(Ui.button(this, "Baixar atualização", Ui.text, Ui.bg) { download() }, 10)
+        box.gap(card, 16)
+    }
+
+    private fun download() = launch(Intent(Intent.ACTION_VIEW, Uri.parse(Updates.DOWNLOAD)))
+
     override fun onResume() {
         super.onResume()
         render()
@@ -161,6 +192,7 @@ class MainActivity : Activity() {
 
     private fun home(box: LinearLayout) {
         title(box, "Gravador", "● Pronto", Ui.text)
+        if (newVersion > 0) updateCard(box)
 
         val record = RecordButton(this, false, false).apply { setOnClickListener { begin(false) } }
         box.addView(record, LinearLayout.LayoutParams(d(200), d(200)).apply {
@@ -315,6 +347,10 @@ class MainActivity : Activity() {
 
         val look = section(box, Icon.Kind.SLIDERS, "Aparência", "Animações leves")
         options(look, "Animações", "anim", listOf("Ligadas", "Desligadas"), 0)
+
+        val about = section(box, Icon.Kind.SHARE, "Atualizações", "Versão instalada: ${BuildConfig.VERSION_NAME}")
+        about.gap(Ui.button(this, "Verificar agora") { checkUpdate(true) }, 12)
+        if (newVersion > 0) about.gap(Ui.button(this, "Baixar versão $newVersion", Ui.text, Ui.bg) { download() }, 8)
     }
 
     private fun history(box: LinearLayout) {
