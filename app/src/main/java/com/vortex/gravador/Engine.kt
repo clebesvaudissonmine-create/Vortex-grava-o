@@ -66,6 +66,28 @@ class Engine(
     private var pausedAt = 0L
     @Volatile private var muteMicUntil = 0L
 
+    // Medidas para o diagnóstico: o maior volume que cada fonte entregou e o que o Android disse do microfone.
+    @Volatile private var gameMax = 0
+    @Volatile private var micMax = 0
+    @Volatile private var micStarted = false
+    @Volatile private var micBlocked = false
+
+    private fun percent(peak: Int) = if (peak == 0) "só silêncio" else "chegou (pico ${maxOf(1, peak * 100 / 32768)}%)"
+
+    fun soundReport(): List<String> = listOf(
+        "Som interno: " + when {
+            !gameAudio -> "desligado"
+            game == null -> "o Android recusou a captura"
+            else -> percent(gameMax)
+        },
+        "Microfone: " + when {
+            !mic -> "desligado"
+            voice == null -> "o Android recusou"
+            !micStarted -> "não iniciou"
+            else -> percent(micMax) + if (micBlocked) ", BLOQUEADO pelo Android (outro app usando ou permissão)" else ""
+        }
+    )
+
     /** Deixa o microfone de fora por um instante, para o aviso sonoro não entrar no próximo clipe. */
     fun muteMic(ms: Long) {
         muteMicUntil = nowUs() + ms * 1000
@@ -143,6 +165,7 @@ class Engine(
         encoder.start()
         game?.startRecording()
         voice?.startRecording()
+        micStarted = voice?.recordingState == AudioRecord.RECORDSTATE_RECORDING
         threads += thread { audioLoop(encoder) }
     }
 
@@ -155,6 +178,7 @@ class Engine(
         var samples = 0L
         // Começa como "jogo mudo" para o automático já gravar o microfone desde o primeiro instante.
         var silentGame = 3L * rate
+        var rounds = 0
         while (alive) {
             var n = main.read(a, 0, a.size)
             if (n <= 0) {
@@ -165,6 +189,9 @@ class Engine(
             }
             var gamePeak = 0
             if (main === game) for (i in 0 until n) gamePeak = maxOf(gamePeak, abs(a[i].toInt()))
+            gameMax = maxOf(gameMax, gamePeak)
+            if (main === voice) for (i in 0 until n) micMax = maxOf(micMax, abs(a[i].toInt()))
+            if (rounds++ % 40 == 0 && voice?.activeRecordingConfiguration?.isClientSilenced == true) micBlocked = true
             if (gamePeak > 40) {
                 heardGame = true
                 silentGame = 0
@@ -179,6 +206,7 @@ class Engine(
             if (second != null) {
                 // Lê sempre, mesmo sem misturar, para não sobrar som atrasado na fila.
                 val m = second.read(b, 0, n, AudioRecord.READ_NON_BLOCKING)
+                for (i in 0 until maxOf(m, 0)) micMax = maxOf(micMax, abs(b[i].toInt()))
                 if (addMic && !muted) for (i in 0 until maxOf(m, 0)) a[i] = (a[i] + b[i]).coerceIn(-32768, 32767).toShort()
             }
             var peak = 0

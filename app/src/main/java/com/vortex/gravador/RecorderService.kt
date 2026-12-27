@@ -39,12 +39,15 @@ class RecorderService : Service() {
         private set
     private var fps = 30
     private var sound = Sound.AUTO
+    private val diagnosis by lazy { Diagnosis(applicationContext) }
+    private var ticks = 0
     private var saving = false
     private var since = 0L
     private var total = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
+            if (ticks++ % 4 == 0) diagnosis.sample()
             val silent = elapsed() > 8000 && missingSound(engine) != null
             overlay?.update(elapsed(), paused, silent, clipSeconds)
             handler.postDelayed(this, 500)
@@ -202,6 +205,7 @@ class RecorderService : Service() {
         val app = applicationContext
         val rate = fps
         val missing = missingSound(e)
+        diagnosis.save(e, sound)
         thread {
             var target: Uri? = null
             val ok = runCatching {
@@ -235,6 +239,7 @@ class RecorderService : Service() {
         overlay?.hide()
         overlay = null
         val missing = missingSound(engine)
+        if (!clips) engine?.let { diagnosis.save(it, sound) }
         val saved = runCatching { engine?.stop() == true }.getOrDefault(false)
         runCatching { display?.release() }
         runCatching { projection?.stop() }

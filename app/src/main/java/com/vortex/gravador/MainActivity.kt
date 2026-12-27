@@ -3,6 +3,8 @@ package com.vortex.gravador
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
@@ -191,6 +193,19 @@ class MainActivity : Activity() {
         return "$res  ·  $fps FPS  ·  $audio"
     }
 
+    /** O que aconteceu com o áudio da última gravação ou clipe, para mandar uma foto quando sair mudo. */
+    private fun reportCard(box: LinearLayout) {
+        val report = prefs.getString("report", null) ?: return
+        val card = Ui.column(this, Ui.card)
+        card.addView(feature(Icon.Kind.SOUND, "Diagnóstico do som", "Da última gravação ou clipe", null))
+        card.gap(Ui.label(this, report, 13f), 10)
+        card.gap(Ui.button(this, "Copiar") {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("VORTEX", report))
+            toast("Copiado")
+        }, 10)
+        box.gap(card, 16)
+    }
+
     private fun home(box: LinearLayout) {
         title(box, "Gravador", "● Pronto", Ui.text)
         if (newVersion > 0) updateCard(box)
@@ -202,6 +217,7 @@ class MainActivity : Activity() {
         })
         box.gap(Ui.label(this, "Toque para gravar", 16f).apply { gravity = Gravity.CENTER }, 8)
         box.gap(Ui.label(this, summary(), 12f, Ui.soft).apply { gravity = Gravity.CENTER }, 4)
+        reportCard(box)
 
         val clips = Ui.column(this, Ui.card)
         val clip = listOf(30, 60, 90, 120)[prefs.getInt("clip", 1)]
@@ -267,6 +283,7 @@ class MainActivity : Activity() {
             if (service.clips) service.saveClip() else service.togglePause()
         }
         box.gap(action, 12)
+        reportCard(box)
         live = {
             status.text = if (service.clips) "Guardando os últimos ${service.clipSeconds}s" else if (service.paused) "Pausado" else "Gravação em andamento"
             time.text = Ui.time(service.elapsed())
