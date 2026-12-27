@@ -64,6 +64,12 @@ class Engine(
     @Volatile private var offset = 0L
     @Volatile private var needKey = false
     private var pausedAt = 0L
+    @Volatile private var muteMicUntil = 0L
+
+    /** Deixa o microfone de fora por um instante, para o aviso sonoro não entrar no próximo clipe. */
+    fun muteMic(ms: Long) {
+        muteMicUntil = nowUs() + ms * 1000
+    }
 
     /** Nível atual do áudio (0 a 1) e se algum som já chegou. */
     @Volatile var level = 0f
@@ -168,10 +174,12 @@ class Engine(
             // No automático o microfone só entra depois de 3 s sem som do jogo, e sai assim que o som volta.
             val addMic = !micFallback || game == null || silentGame >= 3L * rate
             usingMic = voice != null && addMic
+            val muted = nowUs() < muteMicUntil
+            if (muted && main === voice) a.fill(0)
             if (second != null) {
                 // Lê sempre, mesmo sem misturar, para não sobrar som atrasado na fila.
                 val m = second.read(b, 0, n, AudioRecord.READ_NON_BLOCKING)
-                if (addMic) for (i in 0 until maxOf(m, 0)) a[i] = (a[i] + b[i]).coerceIn(-32768, 32767).toShort()
+                if (addMic && !muted) for (i in 0 until maxOf(m, 0)) a[i] = (a[i] + b[i]).coerceIn(-32768, 32767).toShort()
             }
             var peak = 0
             for (i in 0 until n) peak = maxOf(peak, abs(a[i].toInt()))

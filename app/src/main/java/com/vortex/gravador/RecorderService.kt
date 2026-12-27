@@ -212,6 +212,9 @@ class RecorderService : Service() {
             handler.post {
                 saving = false
                 overlay?.flash(if (ok) "✓" else "!")
+                overlay?.glow(ok)
+                engine?.muteMic(900)
+                Chime.play(ok)
                 toast(when {
                     !ok -> "Não deu para salvar o clipe. Espere alguns segundos."
                     missing != null -> "Clipe salvo $missing"

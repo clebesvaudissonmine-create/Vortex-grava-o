@@ -1,9 +1,12 @@
 package com.vortex.gravador
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.view.*
+import android.view.animation.AccelerateInterpolator
 import android.widget.TextView
 import kotlin.math.abs
 
@@ -25,6 +28,7 @@ class Overlay(
     private fun dp(v: Int) = Ui.dp(context, (v * scale).toInt())
     private var open = false
     private var flashUntil = 0L
+    private var halo: View? = null
 
     private fun item(value: String, color: Int, action: (() -> Unit)?) = TextView(context).apply {
         text = value
@@ -134,7 +138,55 @@ class Overlay(
         main.setTextColor(if (paused) Ui.soft else if (clips) Color.WHITE else Color.rgb(255, 77, 90))
     }
 
+    /** Brilho em volta do botão: verde quando o clipe salvou, vermelho quando falhou. */
+    fun glow(ok: Boolean) {
+        if (!bar.isAttachedToWindow) return
+        removeHalo()
+        val size = dp(170)
+        val tint = if (ok) Color.rgb(90, 255, 160) else Color.rgb(255, 70, 80)
+        val view = View(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                gradientType = GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = size / 2f
+                colors = intArrayOf(Color.WHITE, tint, tint and 0x00FFFFFF)
+            }
+        }
+        val at = IntArray(2)
+        main.getLocationOnScreen(at)
+        val lp = WindowManager.LayoutParams(
+            size, size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = at[0] + main.width / 2 - size / 2
+            y = at[1] + main.height / 2 - size / 2
+            // Acima de 0.8 o Android bloquearia os toques no jogo por baixo do brilho.
+            alpha = 0.8f
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (runCatching { windows.addView(view, lp) }.isFailure) return
+        halo = view
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            view.scaleX = 0.3f
+            view.scaleY = 0.3f
+            view.animate().scaleX(1f).scaleY(1f).alpha(0f).setDuration(900)
+                .setInterpolator(AccelerateInterpolator())
+        }
+        // Remove por tempo, mesmo com as animações do sistema desligadas.
+        view.postDelayed({ if (halo === view) removeHalo() }, 950)
+    }
+
+    private fun removeHalo() {
+        halo?.let { runCatching { windows.removeView(it) } }
+        halo = null
+    }
+
     fun hide() {
+        removeHalo()
         if (bar.isAttachedToWindow) windows.removeView(bar)
     }
 }
