@@ -14,10 +14,20 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      # A mesma chave precisa assinar todas as versões, senão o Android recusa a atualização.
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: debug-keystore-v1
+          path: ~/assinatura
+          key: assinatura-teste-v1
+      - name: Criar a chave de teste se ainda não existir
+        run: |
+          mkdir -p "$HOME/assinatura"
+          if [ ! -f "$HOME/assinatura/teste.p12" ]; then
+            keytool -genkeypair -keystore "$HOME/assinatura/teste.p12" -storetype PKCS12 \
+              -storepass android -keypass android -alias vortex -keyalg RSA -keysize 2048 \
+              -validity 10000 -dname "CN=VORTEX teste"
+            echo "::warning::Chave de teste nova: quem tem uma versão anterior precisa desinstalar uma vez."
+          fi
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
@@ -30,7 +40,8 @@ jobs:
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
             export KEYSTORE_FILE="$RUNNER_TEMP/release.p12"
           else
-            echo "::warning::Sem chave fixa: a atualização pode exigir desinstalar o app."
+            export KEYSTORE_FILE="$HOME/assinatura/teste.p12"
+            export KEYSTORE_PASSWORD=android
           fi
           gradle :app:assembleDebug --no-daemon
       - run: cp app/build/outputs/apk/debug/app-debug.apk vortex-gravador.apk

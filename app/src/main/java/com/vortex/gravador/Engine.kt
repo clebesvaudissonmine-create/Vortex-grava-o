@@ -34,6 +34,8 @@ class Engine(
     projection: MediaProjection,
     private val gameAudio: Boolean,
     private val mic: Boolean,
+    /** Só usa o microfone enquanto o jogo não entrega som. */
+    private val micFallback: Boolean,
     private val output: FileDescriptor?,
     private val clipSeconds: Int
 ) {
@@ -70,6 +72,9 @@ class Engine(
         private set
     @Volatile var heardGame = false
         private set
+    /** true quando o microfone está entrando no vídeo neste momento. */
+    @Volatile var usingMic = false
+        private set
 
     private val threads = mutableListOf<Thread>()
 
@@ -97,13 +102,19 @@ class Engine(
                 .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                 .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
                 .build()
-            game = AudioRecord.Builder().setAudioFormat(pcm).setBufferSizeInBytes(size)
-                .setAudioPlaybackCaptureConfig(config).build()
+            // Se o aparelho recusar a captura interna, a gravação continua com o que sobrar.
+            game = runCatching {
+                AudioRecord.Builder().setAudioFormat(pcm).setBufferSizeInBytes(size)
+                    .setAudioPlaybackCaptureConfig(config).build()
+            }.getOrNull()?.takeIf { ready(it) }
         }
         if (mic) {
-            voice = AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC)
-                .setAudioFormat(pcm).setBufferSizeInBytes(size).build()
+            voice = runCatching {
+                AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC)
+                    .setAudioFormat(pcm).setBufferSizeInBytes(size).build()
+            }.getOrNull()?.takeIf { ready(it) }
         }
+        if (game == null && voice == null) error("o Android não liberou nenhuma fonte de áudio")
         audio = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
             configure(MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, 1).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
@@ -111,6 +122,12 @@ class Engine(
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 8192)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         }
+    }
+
+    private fun ready(record: AudioRecord): Boolean {
+        if (record.state == AudioRecord.STATE_INITIALIZED) return true
+        record.release()
+        return false
     }
 
     fun start() {
@@ -130,15 +147,31 @@ class Engine(
         val b = ShortArray(1024)
         var base = -1L
         var samples = 0L
+        // Começa como "jogo mudo" para o automático já gravar o microfone desde o primeiro instante.
+        var silentGame = 3L * rate
         while (alive) {
-            val n = main.read(a, 0, a.size)
-            if (n <= 0) continue
+            var n = main.read(a, 0, a.size)
+            if (n <= 0) {
+                // Falha de leitura: segue com silêncio para o vídeo não se perder.
+                runCatching { Thread.sleep(20) }
+                a.fill(0)
+                n = a.size
+            }
             var gamePeak = 0
             if (main === game) for (i in 0 until n) gamePeak = maxOf(gamePeak, abs(a[i].toInt()))
-            if (gamePeak > 40) heardGame = true
+            if (gamePeak > 40) {
+                heardGame = true
+                silentGame = 0
+            } else {
+                silentGame += n
+            }
+            // No automático o microfone só entra depois de 3 s sem som do jogo, e sai assim que o som volta.
+            val addMic = !micFallback || game == null || silentGame >= 3L * rate
+            usingMic = voice != null && addMic
             if (second != null) {
+                // Lê sempre, mesmo sem misturar, para não sobrar som atrasado na fila.
                 val m = second.read(b, 0, n, AudioRecord.READ_NON_BLOCKING)
-                for (i in 0 until maxOf(m, 0)) a[i] = (a[i] + b[i]).coerceIn(-32768, 32767).toShort()
+                if (addMic) for (i in 0 until maxOf(m, 0)) a[i] = (a[i] + b[i]).coerceIn(-32768, 32767).toShort()
             }
             var peak = 0
             for (i in 0 until n) peak = maxOf(peak, abs(a[i].toInt()))

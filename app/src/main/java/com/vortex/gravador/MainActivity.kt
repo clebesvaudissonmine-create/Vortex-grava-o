@@ -8,6 +8,7 @@ import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.*
@@ -186,7 +187,7 @@ class MainActivity : Activity() {
         val cloud = prefs.getBoolean("xcloud", true)
         val res = if (cloud) "720p" else listOf("480p", "720p", "1080p")[prefs.getInt("res", 1)]
         val fps = if (cloud) "30" else listOf("24", "30", "60")[prefs.getInt("fps", 1)]
-        val audio = listOf("sem áudio", "áudio do jogo", "microfone", "jogo + mic")[prefs.getInt("audiomode", 1)]
+        val audio = listOf("áudio automático", "áudio do jogo", "microfone", "jogo + mic", "sem áudio")[Sound.mode(prefs)]
         return "$res  ·  $fps FPS  ·  $audio"
     }
 
@@ -276,8 +277,7 @@ class MainActivity : Activity() {
                 icon = wanted
                 action.setCompoundDrawablesWithIntrinsicBounds(null, Icon(wanted, Ui.text, d(20)), null, null)
             }
-            audio.text = if (!service.capturesGame) "Áudio do jogo desligado"
-                else if (service.heardGame) "Áudio do jogo: captando" else "Áudio do jogo: nenhum som ainda"
+            audio.text = service.soundStatus()
             meter.push(if (service.paused) 0f else service.level)
         }
         live?.invoke()
@@ -294,7 +294,13 @@ class MainActivity : Activity() {
             row.addView(Ui.button(this, name, if (on) Ui.button else Color.TRANSPARENT, if (on) Ui.text else Ui.soft) {
                 prefs.edit().putInt(key, i).apply()
                 render()
-            }.apply { textSize = 13f; minHeight = d(44); isSelected = on }, LinearLayout.LayoutParams(0, -1, 1f))
+            }.apply {
+                textSize = if (labels.size > 4) 12f else 13f
+                if (labels.size > 4) setPadding(d(2), d(8), d(2), d(8))
+                maxLines = 1
+                minHeight = d(44)
+                isSelected = on
+            }, LinearLayout.LayoutParams(0, -1, 1f))
         }
         box.gap(row, 8)
     }
@@ -322,7 +328,8 @@ class MainActivity : Activity() {
         video.gap(Ui.label(this, "1080p e 60 FPS ainda precisam ser testados no seu aparelho.", 12f, Ui.soft), 10)
 
         val sound = section(box, Icon.Kind.SOUND, "Áudio", "O app de origem pode bloquear a captura")
-        options(sound, "Fonte", "audiomode", listOf("Mudo", "Jogo", "Mic", "Os dois"), 1)
+        options(sound, "Fonte", "sound", Sound.labels, Sound.mode(prefs))
+        sound.gap(Ui.label(this, "Auto grava o som do jogo. Se o app não liberar, usa o microfone: deixe o som no alto-falante, sem fone.", 12f, Ui.soft), 10)
 
         val float = section(box, Icon.Kind.GAMEPAD, "Botão flutuante", "Aparece sobre o jogo")
         options(float, "Estilo", "style", listOf("Ilha", "Bolinha"), 0)
@@ -439,14 +446,14 @@ class MainActivity : Activity() {
             return
         }
         val need = mutableListOf<String>()
-        if (prefs.getInt("audiomode", 1) > 0) need.add(Manifest.permission.RECORD_AUDIO)
+        if (Sound.mode(prefs) != Sound.MUTE) need.add(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) need.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = need.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1) else askCapture()
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
-        if (prefs.getInt("audiomode", 1) > 0 &&
+        if (Sound.mode(prefs) != Sound.MUTE &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         ) return toast("Autorize o áudio ou escolha 'Mudo' nas configurações.")
         askCapture()
@@ -454,7 +461,11 @@ class MainActivity : Activity() {
 
     private fun askCapture() {
         val manager = getSystemService(MediaProjectionManager::class.java)
-        startActivityForResult(manager.createScreenCaptureIntent(), 2)
+        // Do Android 14 em diante, pede a tela inteira: gravar "um único app" deixaria o jogo de fora por engano.
+        val intent = if (Build.VERSION.SDK_INT >= 34) {
+            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else manager.createScreenCaptureIntent()
+        startActivityForResult(intent, 2)
     }
 
     @Deprecated("Deprecated in Java")

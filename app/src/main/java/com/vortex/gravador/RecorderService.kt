@@ -1,7 +1,9 @@
 package com.vortex.gravador
 
+import android.Manifest
 import android.app.*
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -36,14 +38,14 @@ class RecorderService : Service() {
     var clipSeconds = 60
         private set
     private var fps = 30
-    private var usesGame = false
+    private var sound = Sound.AUTO
     private var saving = false
     private var since = 0L
     private var total = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
-            val silent = usesGame && !(engine?.heardGame ?: false) && elapsed() > 8000
+            val silent = elapsed() > 8000 && missingSound(engine) != null
             overlay?.update(elapsed(), paused, silent, clipSeconds)
             handler.postDelayed(this, 500)
         }
@@ -51,8 +53,29 @@ class RecorderService : Service() {
 
     val paused get() = engine?.paused ?: false
     val level get() = engine?.level ?: 0f
-    val heardGame get() = engine?.heardGame ?: false
-    val capturesGame get() = usesGame
+    /** Texto curto sobre o que está entrando no áudio agora. */
+    fun soundStatus(): String {
+        val e = engine
+        return when {
+            sound == Sound.MUTE -> "Áudio desligado"
+            e == null || !e.heardSound -> "Nenhum som ainda"
+            sound == Sound.MIC -> "Som: microfone"
+            sound == Sound.GAME -> if (e.heardGame) "Som: jogo" else "Nenhum som do jogo"
+            sound == Sound.BOTH -> if (e.heardGame) "Som: jogo e microfone" else "Som: só o microfone"
+            e.usingMic -> "Som: microfone (o jogo está sem som)"
+            else -> "Som: jogo"
+        }
+    }
+
+    /** O que ficou faltando no áudio, ou null se está tudo certo. */
+    private fun missingSound(e: Engine?): String? = when {
+        sound == Sound.MUTE || e == null -> null
+        !e.heardSound -> "SEM som: nada foi capturado."
+        sound == Sound.GAME && !e.heardGame -> "SEM o som do jogo: o app não liberou. Use a opção Auto."
+        sound == Sound.BOTH && !e.heardGame -> "só com o microfone: o app não liberou o som do jogo."
+        sound == Sound.AUTO && !e.heardGame -> "com o som do microfone: o app não liberou o som do jogo."
+        else -> null
+    }
     fun elapsed() = total + if (paused) 0 else SystemClock.elapsedRealtime() - since
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -72,12 +95,11 @@ class RecorderService : Service() {
         current = this
         try {
             val prefs = getSharedPreferences("vortex", MODE_PRIVATE)
-            val audio = prefs.getInt("audiomode", 1)
-            val mic = audio >= 2
+            sound = Sound.mode(prefs)
             clips = intent.getBooleanExtra("clips", false)
             clipSeconds = listOf(30, 60, 90, 120)[prefs.getInt("clip", 1)]
-            foreground(mic)
-            start(intent.getIntExtra("code", 0), data, audio == 1 || audio == 3, mic)
+            foreground(sound != Sound.MUTE)
+            start(intent.getIntExtra("code", 0), data)
         } catch (e: Exception) {
             toast("Não foi possível gravar: ${e.message}")
             finish()
@@ -85,7 +107,7 @@ class RecorderService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun foreground(mic: Boolean) {
+    private fun foreground(audio: Boolean) {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Gravação", NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0,
@@ -97,7 +119,10 @@ class RecorderService : Service() {
             .setOngoing(true)
             .build()
         var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-        if (mic && Build.VERSION.SDK_INT >= 30) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        // Também vale para o som do jogo: alguns aparelhos silenciam o áudio de um serviço sem este tipo.
+        if (audio && Build.VERSION.SDK_INT >= 30 &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         startForeground(1, note, type)
     }
 
@@ -127,14 +152,13 @@ class RecorderService : Service() {
         return build(1, 30)
     }
 
-    private fun start(code: Int, data: Intent, gameAudio: Boolean, mic: Boolean) {
+    private fun start(code: Int, data: Intent) {
         val prefs = getSharedPreferences("vortex", MODE_PRIVATE)
         val metrics = android.util.DisplayMetrics()
         @Suppress("DEPRECATION")
         getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(metrics)
         val c = config(metrics)
         fps = c.fps
-        usesGame = gameAudio
 
         val p = getSystemService(MediaProjectionManager::class.java).getMediaProjection(code, data)
             ?: error("captura indisponível")
@@ -147,7 +171,8 @@ class RecorderService : Service() {
             uri = Videos.create(this, "VORTEX", c.fps)
             file = contentResolver.openFileDescriptor(uri!!, "rw") ?: error("arquivo indisponível")
         }
-        val e = Engine(c.width, c.height, c.fps, c.bitrate, p, gameAudio, mic, file?.fileDescriptor, clipSeconds)
+        val e = Engine(c.width, c.height, c.fps, c.bitrate, p, Sound.usesGame(sound), Sound.usesMic(sound),
+            sound == Sound.AUTO, file?.fileDescriptor, clipSeconds)
         engine = e
         display = p.createVirtualDisplay("vortex", c.width, c.height, metrics.densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, e.surface, null, null)
@@ -176,7 +201,7 @@ class RecorderService : Service() {
         overlay?.flash("...")
         val app = applicationContext
         val rate = fps
-        val missing = usesGame && !e.heardGame
+        val missing = missingSound(e)
         thread {
             var target: Uri? = null
             val ok = runCatching {
@@ -189,7 +214,7 @@ class RecorderService : Service() {
                 overlay?.flash(if (ok) "✓" else "!")
                 toast(when {
                     !ok -> "Não deu para salvar o clipe. Espere alguns segundos."
-                    missing -> "Clipe salvo SEM o som do jogo: nada foi capturado."
+                    missing != null -> "Clipe salvo $missing"
                     else -> "Clipe salvo"
                 })
             }
@@ -206,7 +231,7 @@ class RecorderService : Service() {
         handler.removeCallbacks(tick)
         overlay?.hide()
         overlay = null
-        val missing = usesGame && !(engine?.heardGame ?: false)
+        val missing = missingSound(engine)
         val saved = runCatching { engine?.stop() == true }.getOrDefault(false)
         runCatching { display?.release() }
         runCatching { projection?.stop() }
@@ -214,7 +239,7 @@ class RecorderService : Service() {
         uri?.let {
             if (saved) {
                 Videos.publish(this, it)
-                toast(if (missing) "Vídeo salvo SEM o som do jogo: o app não liberou o áudio." else "Vídeo salvo em Movies/VORTEX")
+                toast(if (missing != null) "Vídeo salvo $missing" else "Vídeo salvo em Movies/VORTEX")
             } else {
                 Videos.delete(this, it)
             }
