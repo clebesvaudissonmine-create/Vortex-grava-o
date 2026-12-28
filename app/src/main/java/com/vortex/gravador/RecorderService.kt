@@ -74,7 +74,7 @@ class RecorderService : Service() {
     private fun missingSound(e: Engine?): String? = when {
         sound == Sound.MUTE || e == null -> null
         !e.heardSound -> "SEM som: nada foi capturado."
-        sound == Sound.GAME && !e.heardGame -> "SEM o som do jogo: o app não liberou. Use a opção Auto."
+        sound == Sound.GAME && !e.heardGame -> "SEM o som do jogo: o app não liberou. Tente outro navegador."
         sound == Sound.BOTH && !e.heardGame -> "só com o microfone: o app não liberou o som do jogo."
         sound == Sound.AUTO && !e.heardGame -> "com o som do microfone: o app não liberou o som do jogo."
         else -> null

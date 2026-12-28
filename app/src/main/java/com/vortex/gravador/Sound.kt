@@ -10,16 +10,16 @@ object Sound {
     const val BOTH = 3
     const val MUTE = 4
 
-    val labels = listOf("Auto", "Jogo", "Mic", "Os dois", "Mudo")
+    val labels = listOf("Auto", "Só jogo", "Mic", "Os dois", "Mudo")
 
     fun mode(prefs: SharedPreferences): Int {
-        if (prefs.contains("sound")) return prefs.getInt("sound", AUTO)
-        // Escolha feita numa versão anterior. O antigo padrão (só o jogo) passa a ser o automático.
+        if (prefs.contains("sound")) return prefs.getInt("sound", GAME)
+        // Padrão: só o som do jogo, sem ligar o microfone. Também respeita a escolha de versões antigas.
         return when (prefs.getInt("audiomode", 1)) {
             0 -> MUTE
             2 -> MIC
             3 -> BOTH
-            else -> AUTO
+            else -> GAME
         }
     }
 

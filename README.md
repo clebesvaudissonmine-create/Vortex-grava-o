@@ -6,6 +6,6 @@ App de teste, separado do VORTEX. Grava a tela, o áudio do jogo (quando o app p
 
 O app avisa quando há versão nova. Todas as versões são assinadas com a mesma chave de teste, guardada no cache do GitHub Actions. O GitHub apaga o cache depois de 7 dias sem compilação; para uma chave permanente, cadastre os segredos `KEYSTORE_BASE64` e `KEYSTORE_PASSWORD` (nunca os coloque em arquivos do repositório).
 
-Áudio "Auto": grava o som do jogo e, enquanto o app não entrega áudio, o microfone (use o alto-falante, sem fone).
+Áudio "Só jogo" (padrão): grava o som do jogo sem ligar o microfone. O Android exige a permissão de áudio mesmo assim. Alguns navegadores bloqueiam a captura; nesse caso, tente outro. "Auto" usa o microfone enquanto o app não entrega áudio.
 
 `docs/` tem a especificação e o protótipo de telas.

@@ -346,7 +346,7 @@ class MainActivity : Activity() {
 
         val sound = section(box, Icon.Kind.SOUND, "Áudio", "O app de origem pode bloquear a captura")
         options(sound, "Fonte", "sound", Sound.labels, Sound.mode(prefs))
-        sound.gap(Ui.label(this, "Auto grava o som do jogo. Se o app não liberar, usa o microfone: deixe o som no alto-falante, sem fone.", 12f, Ui.soft), 10)
+        sound.gap(Ui.label(this, "Só jogo não liga o microfone. O Android exige a permissão de áudio mesmo assim. Se sair mudo, tente outro navegador. Auto usa o microfone quando o jogo não libera o som.", 12f, Ui.soft), 10)
 
         val float = section(box, Icon.Kind.GAMEPAD, "Botão flutuante", "Aparece sobre o jogo")
         options(float, "Estilo", "style", listOf("Ilha", "Bolinha"), 0)
@@ -466,7 +466,17 @@ class MainActivity : Activity() {
         if (Sound.mode(prefs) != Sound.MUTE) need.add(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= 33) need.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = need.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1) else askCapture()
+        when {
+            missing.isEmpty() -> askCapture()
+            // O Android chama essa permissão de "gravar áudio": explica antes, para não parecer que vai usar o microfone.
+            Sound.mode(prefs) == Sound.GAME && Manifest.permission.RECORD_AUDIO in missing -> AlertDialog.Builder(this)
+                .setTitle("Permissão para o som do jogo")
+                .setMessage("Para gravar o som do jogo, o Android exige a permissão de áudio. O microfone não será ligado.")
+                .setPositiveButton("Continuar") { _, _ -> requestPermissions(missing.toTypedArray(), 1) }
+                .setNegativeButton("Cancelar", null)
+                .show()
+            else -> requestPermissions(missing.toTypedArray(), 1)
+        }
     }
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
